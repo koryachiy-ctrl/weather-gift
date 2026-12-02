@@ -1,6 +1,9 @@
 package com.gift.weatherwidget
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,15 +34,20 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Settings.canDrawOverlays(this)) {
+            ContextCompat.startForegroundService(this, Intent(this, GiftOverlayService::class.java))
+        }
         setContent {
             val roseScheme = lightColorScheme(
                 primary = Color(0xFFD81B60),
@@ -58,8 +66,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun GiftScreen() {
+    val context = LocalContext.current
     var opened by remember { mutableStateOf(false) }
     var showUrgentBanner by remember { mutableStateOf(true) }
+    var canOverlay by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
 
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val buttonPulse by infiniteTransition.animateFloat(
@@ -141,8 +151,29 @@ fun GiftScreen() {
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
+                if (!canOverlay) {
+                    FilledTonalButton(onClick = {
+                        val intent = Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(intent)
+                    }) {
+                        Text("Разрешить поверх других окон")
+                    }
+                } else {
+                    OutlinedButton(onClick = {
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, GiftOverlayService::class.java)
+                        )
+                    }) {
+                        Text("Показать поверх окон ✨")
+                    }
+                }
+
                 ElevatedCard(
                     shape = RoundedCornerShape(28.dp),
                     colors = CardDefaults.elevatedCardColors(containerColor = Color.White)
@@ -188,7 +219,6 @@ fun GiftScreen() {
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                // Gentle beating heart background
                 Canvas(
                     modifier = Modifier
                         .size(340.dp)
@@ -212,7 +242,6 @@ fun GiftScreen() {
                     )
                 }
 
-                // Soft Material 3 card inside the heart with the full message
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
